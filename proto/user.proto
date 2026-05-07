@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package proto;
+
+option go_package = "learnClaw_GO/proto/gen";
+
+message UserProfile {
+  string username = 1;
+  string created_at = 2;
+  string learning_goal = 3;
+  string learning_style = 4;
+  string daily_time = 5;
+  string programming_basis = 6;
+  string knowledge_level_json = 7;
+}

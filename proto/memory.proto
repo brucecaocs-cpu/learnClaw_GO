@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package proto;
+
+option go_package = "learnClaw_GO/proto/gen";
+
+message LongTermMemory {
+  string username = 1;
+  string learning_plan_json = 2;
+  string completed_items_json = 3;
+  string progress_json = 4;
+  string memory_md_content = 5;
+}
+
+message HistoryEntry {
+  int64 cursor = 1;
+  string timestamp = 2;
+  string content = 3;
+}

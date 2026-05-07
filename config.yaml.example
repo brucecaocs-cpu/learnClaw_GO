@@ -1,0 +1,28 @@
+server:
+  host: "127.0.0.1"
+  port: 18902
+
+llm:
+  base_url: "your-api-base-url"
+  auth_token: "your-api-token"
+  model: "glm-5.1"
+
+tavily:
+  api_key: "${TAVILY_API_KEY}"
+
+openmaic:
+  base_url: "https://open.maic.chat"
+  access_code: "${OPENMAIC_ACCESS_CODE}"
+
+redis:
+  addr: "localhost:6379"
+  password: ""
+  db: 0
+
+agent:
+  max_tool_iterations: 50
+  context_window_tokens: 65536
+  max_tool_result_chars: 16000
+  max_tokens: 8192
+  temperature: 0.3
+  timezone: "Asia/Shanghai"

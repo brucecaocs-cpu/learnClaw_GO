@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>learnClaw — 个性化学习智能体</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f5f5f5; height: 100vh; display: flex; flex-direction: column;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white; padding: 0.75rem 2rem; box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            display: flex; align-items: center; gap: 0.75rem;
+        }
+        .header h1 { font-size: 1.25rem; font-weight: 600; white-space: nowrap; }
+        .header .spacer { flex: 1; }
+
+        /* User selector */
+        .user-controls { display: flex; align-items: center; gap: 0.5rem; }
+        .user-select {
+            padding: 0.3rem 0.6rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.15); color: white; font-size: 0.85rem;
+            outline: none; cursor: pointer; min-width: 120px;
+        }
+        .user-select option { color: #333; background: white; }
+        .session-select {
+            padding: 0.3rem 0.6rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.15); color: white; font-size: 0.85rem;
+            outline: none; cursor: pointer; min-width: 140px;
+        }
+        .session-select option { color: #333; background: white; }
+        .header-btn {
+            padding: 0.3rem 0.6rem; border-radius: 6px; border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.15); color: white; font-size: 0.8rem;
+            cursor: pointer; transition: background 0.2s; white-space: nowrap;
+        }
+        .header-btn:hover { background: rgba(255,255,255,0.3); }
+        .header-btn.danger:hover { background: rgba(229,57,53,0.6); }
+        .settings-btn {
+            width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3);
+            background: rgba(255,255,255,0.15); color: white; font-size: 1.1rem;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s; line-height: 1;
+        }
+        .settings-btn:hover { background: rgba(255,255,255,0.3); }
+
+        /* Add user modal */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4); z-index: 1000; align-items: center; justify-content: center;
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: white; border-radius: 12px; padding: 1.5rem; width: 360px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+        .modal h3 { margin-bottom: 1rem; color: #333; font-size: 1rem; }
+        .modal input {
+            width: 100%; padding: 0.6rem 0.8rem; border: 1px solid #ddd; border-radius: 8px;
+            font-size: 0.95rem; outline: none; margin-bottom: 0.75rem;
+        }
+        .modal input:focus { border-color: #667eea; }
+        .modal .hint { font-size: 0.75rem; color: #999; margin-bottom: 1rem; }
+        .modal .error { font-size: 0.8rem; color: #e53935; margin-bottom: 0.5rem; display: none; }
+        .modal .btn-row { display: flex; gap: 0.5rem; justify-content: flex-end; }
+        .modal .btn-cancel {
+            padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid #ddd;
+            background: white; cursor: pointer; font-size: 0.85rem;
+        }
+        .modal .btn-confirm {
+            padding: 0.5rem 1rem; border-radius: 8px; border: none;
+            background: #667eea; color: white; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+        }
+        .modal .btn-confirm:hover { background: #5568d3; }
+        .container { display: flex; flex: 1; overflow: hidden; }
+
+        /* Sidebar */
+        .sidebar {
+            width: 300px; background: white; border-right: 1px solid #e0e0e0;
+            display: flex; flex-direction: column; overflow-y: auto;
+        }
+        .sidebar-section { border-bottom: 1px solid #e0e0e0; }
+        .sidebar-section h3 {
+            font-size: 0.8rem; color: #666; padding: 0.75rem 1rem 0.25rem;
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        /* Tabs */
+        .tabs { display: flex; border-bottom: 1px solid #e0e0e0; }
+        .tab {
+            flex: 1; padding: 0.5rem; text-align: center; font-size: 0.75rem;
+            cursor: pointer; border: none; background: #fafafa; color: #666;
+            border-bottom: 2px solid transparent; transition: all 0.2s;
+        }
+        .tab.active { background: white; color: #667eea; border-bottom-color: #667eea; font-weight: 600; }
+        .tab-content { display: none; padding: 0.75rem 1rem; }
+        .tab-content.active { display: block; }
+        .md-content {
+            font-size: 0.8rem; color: #444; line-height: 1.5;
+            max-height: 350px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+            background: #fafafa; padding: 0.75rem; border-radius: 6px;
+        }
+        .md-content h1,.md-content h2,.md-content h3 { margin: 0.5em 0 0.25em; font-size: 1em; }
+        .md-content ul,.md-content ol { padding-left: 1.2em; }
+        .md-content code { background: #eee; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.9em; }
+
+        /* Skills */
+        .skill-search {
+            padding: 0.5rem 0.75rem;
+        }
+        .skill-search input {
+            width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #e0e0e0;
+            border-radius: 6px; font-size: 0.8rem; outline: none;
+        }
+        .skill-search input:focus { border-color: #667eea; }
+        .skill-search input::placeholder { color: #bbb; }
+        .skill-list { padding: 0 0.5rem 0.5rem; }
+        .skill-item {
+            padding: 0.5rem 0.6rem; margin-bottom: 0.2rem; background: #f9f9f9;
+            border-radius: 6px; font-size: 0.8rem; display: flex; align-items: center; gap: 0.4rem;
+            cursor: pointer; transition: background 0.15s;
+        }
+        .skill-item:hover { background: #eee; }
+        .skill-item .dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #ccc; flex-shrink: 0;
+        }
+        .skill-item.active .dot { background: #4caf50; animation: pulse 1.5s infinite; }
+        .skill-item.active { background: #e8f5e9; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+        .skill-item-text { flex: 1; min-width: 0; }
+        .skill-item-name { font-weight: 500; }
+        .skill-item-desc {
+            font-size: 0.7rem; color: #999; margin-top: 1px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .skill-item-arrow { color: #bbb; font-size: 0.65rem; flex-shrink: 0; }
+        .skill-empty { padding: 1rem; text-align: center; color: #bbb; font-size: 0.8rem; }
+
+        /* Skill detail view */
+        .skill-view { display: none; flex-direction: column; height: 100%; }
+        .skill-view.show { display: flex; }
+        .skill-view-header {
+            display: flex; align-items: center; gap: 0.4rem;
+            padding: 0.6rem 0.75rem; border-bottom: 1px solid #eee;
+        }
+        .skill-back {
+            background: none; border: none; font-size: 1rem; cursor: pointer;
+            color: #667eea; padding: 0.2rem 0.3rem; border-radius: 4px;
+        }
+        .skill-back:hover { background: #f0f0f0; }
+        .skill-view-title { font-size: 0.9rem; font-weight: 600; color: #333; }
+        .skill-view-body {
+            flex: 1; overflow-y: auto; padding: 0.75rem;
+            font-size: 0.78rem; line-height: 1.6; color: #444;
+        }
+        .skill-view-body h1 { font-size: 1.1em; margin: 0.5em 0 0.3em; color: #333; }
+        .skill-view-body h2 { font-size: 1em; margin: 0.5em 0 0.2em; color: #444; }
+        .skill-view-body h3 { font-size: 0.95em; margin: 0.4em 0 0.2em; color: #555; }
+        .skill-view-body ul, .skill-view-body ol { padding-left: 1.4em; }
+        .skill-view-body p { margin: 0.3em 0; }
+        .skill-view-body code { background: #eee; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.9em; }
+        .skill-view-body pre { background: #2d2d2d; color: #f8f8f2; padding: 0.6rem; border-radius: 6px; overflow-x: auto; font-size: 0.85em; margin: 0.4em 0; }
+        .skill-view-body pre code { background: none; color: inherit; padding: 0; }
+        .skill-view-body blockquote { border-left: 3px solid #667eea; padding-left: 0.6rem; color: #666; margin: 0.4em 0; }
+        .skill-view-body table { border-collapse: collapse; margin: 0.4em 0; }
+        .skill-view-body th, .skill-view-body td { border: 1px solid #ddd; padding: 0.3em 0.6em; font-size: 0.9em; }
+        .skill-view-body th { background: #f5f5f5; }
+        .skill-view-loading { padding: 2rem; text-align: center; color: #999; font-style: italic; }
+
+        /* Main chat area */
+        .main-area { flex: 1; display: flex; flex-direction: column; background: white; }
+        .chat-area { flex: 1; overflow-y: auto; padding: 1.5rem; }
+        .message { margin-bottom: 1.25rem; display: flex; gap: 0.75rem; }
+        .message.user { flex-direction: row-reverse; }
+        .message-avatar {
+            width: 32px; height: 32px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 600; font-size: 0.8rem; flex-shrink: 0;
+        }
+        .message.user .message-avatar { background: #667eea; color: white; }
+        .message.assistant .message-avatar { background: #f0f0f0; color: #333; }
+
+        .message-content {
+            max-width: 75%; padding: 0.75rem 1rem; border-radius: 12px; line-height: 1.6;
+            font-size: 0.95rem; word-break: break-word;
+        }
+        .message.user .message-content { background: #667eea; color: white; }
+        .message.assistant .message-content {
+            background: #f5f5f5; color: #333;
+        }
+        /* Markdown in assistant messages */
+        .message.assistant .message-content h1,.message.assistant .message-content h2,
+        .message.assistant .message-content h3 { margin: 0.6em 0 0.3em; font-size: 1.05em; }
+        .message.assistant .message-content p { margin: 0.4em 0; }
+        .message.assistant .message-content ul,.message.assistant .message-content ol { padding-left: 1.5em; }
+        .message.assistant .message-content code {
+            background: #e8e8e8; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.9em;
+        }
+        .message.assistant .message-content pre {
+            background: #2d2d2d; color: #f8f8f2; padding: 0.75rem; border-radius: 8px;
+            overflow-x: auto; margin: 0.5em 0; font-size: 0.85em;
+        }
+        .message.assistant .message-content pre code { background: none; color: inherit; padding: 0; }
+        .message.assistant .message-content blockquote {
+            border-left: 3px solid #667eea; padding-left: 0.75rem; color: #666; margin: 0.5em 0;
+        }
+        .message.assistant .message-content table { border-collapse: collapse; margin: 0.5em 0; }
+        .message.assistant .message-content th,.message.assistant .message-content td {
+            border: 1px solid #ddd; padding: 0.4em 0.8em; font-size: 0.9em;
+        }
+        .message.assistant .message-content th { background: #eee; }
+
+        /* Tool call events */
+        .tool-event {
+            max-width: 75%; padding: 0.4rem 0.75rem; border-radius: 8px;
+            font-size: 0.8rem; margin-bottom: 0.5rem; color: #555;
+            background: #fff8e1; border-left: 3px solid #ff9800;
+        }
+        .tool-event .tool-name { font-weight: 600; color: #e65100; }
+
+        /* Citation badges */
+        .citation-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 18px; height: 18px; border-radius: 50%;
+            background: #667eea; color: white; font-size: 0.65rem; font-weight: 600;
+            cursor: pointer; vertical-align: super; margin: 0 1px;
+            text-decoration: none; transition: background 0.15s;
+        }
+        .citation-badge:hover { background: #5568d3; }
+
+        /* Citation panel */
+        .citation-panel {
+            position: fixed; bottom: 0; right: 20px; width: 400px; max-height: 60vh;
+            background: white; border-radius: 12px 12px 0 0;
+            box-shadow: 0 -4px 24px rgba(0,0,0,0.15); z-index: 500;
+            display: flex; flex-direction: column;
+            transform: translateY(100%); transition: transform 0.3s ease;
+        }
+        .citation-panel.open { transform: translateY(0); }
+        .citation-panel-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.75rem 1rem; border-bottom: 1px solid #e0e0e0;
+            font-weight: 600; font-size: 0.9rem;
+        }
+        .citation-panel-close {
+            background: none; border: none; font-size: 1.2rem;
+            cursor: pointer; color: #666;
+        }
+        .citation-panel-body { overflow-y: auto; padding: 0.75rem; flex: 1; }
+        .citation-item {
+            padding: 0.6rem 0.75rem; border-bottom: 1px solid #f0f0f0;
+            font-size: 0.85rem;
+        }
+        .citation-item:last-child { border-bottom: none; }
+        .citation-item-index {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 22px; height: 22px; border-radius: 50%;
+            background: #667eea; color: white; font-size: 0.7rem;
+            font-weight: 600; margin-right: 0.5rem;
+        }
+        .citation-item-title { font-weight: 500; color: #333; margin-bottom: 0.2rem; }
+        .citation-item-url {
+            font-size: 0.75rem; color: #667eea; word-break: break-all;
+            text-decoration: none; display: block; margin-bottom: 0.3rem;
+        }
+        .citation-item-url:hover { text-decoration: underline; }
+        .citation-item-content {
+            font-size: 0.8rem; color: #666; line-height: 1.4;
+        }
+
+        /* Skill activation events */
+        .skill-event {
+            max-width: 75%; padding: 0.4rem 0.75rem; border-radius: 8px;
+            font-size: 0.8rem; margin-bottom: 0.5rem; color: #2e7d32;
+            background: #e8f5e9; border-left: 3px solid #4caf50;
+        }
+        .skill-event .skill-name { font-weight: 600; color: #1b5e20; }
+
+        /* System messages */
+        .message.system .message-content {
+            background: #e3f2fd; color: #1565c0; max-width: 100%;
+            font-size: 0.85rem; padding: 0.5rem 1rem; border-radius: 8px;
+        }
+
+        /* Typing indicator */
+        .typing { display: inline-block; }
+        .typing::after { content: '...'; animation: dots 1.2s steps(4,end) infinite; }
+        @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+
+        /* Loading progress bar */
+        .loading-bar {
+            height: 3px; background: #e0e0e0; position: relative; overflow: hidden;
+            display: none;
+        }
+        .loading-bar.active { display: block; }
+        .loading-bar::after {
+            content: ''; position: absolute; top: 0; left: -40%;
+            width: 40%; height: 100%;
+            background: linear-gradient(90deg, transparent, #667eea, transparent);
+            animation: loading-slide 1.5s ease-in-out infinite;
+        }
+        @keyframes loading-slide { 0%{left:-40%} 100%{left:100%} }
+
+        /* Input */
+        .input-area { padding: 0.75rem 1.5rem; border-top: 1px solid #e0e0e0; display: flex; gap: 0.5rem; align-items: center; }
+        .input-area input {
+            flex: 1; padding: 0.65rem 1rem; border: 1px solid #ddd;
+            border-radius: 24px; font-size: 0.95rem; outline: none;
+            transition: background 0.2s, opacity 0.2s;
+        }
+        .input-area input:focus { border-color: #667eea; }
+        .input-area input:disabled { background: #f0f0f0; opacity: 0.6; cursor: not-allowed; }
+        .input-area button {
+            padding: 0.65rem 1.5rem; background: #667eea; color: white;
+            border: none; border-radius: 24px; font-weight: 600; cursor: pointer;
+            transition: all 0.2s;
+        }
+        .input-area button:hover { background: #5568d3; }
+        .input-area button:disabled { background: #ccc; cursor: not-allowed; opacity: 0.7; }
+        .input-status {
+            font-size: 0.75rem; color: #999; white-space: nowrap;
+            max-width: 0; overflow: hidden; transition: max-width 0.3s;
+        }
+        .input-status.active { max-width: 100px; }
+        .input-status.active .dot-anim { display: inline-block; animation: dot-blink 1.4s infinite; }
+        @keyframes dot-blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+
+        /* Preview Panel */
+        .preview-panel {
+            width: 0; min-width: 0; background: white;
+            border-left: 1px solid #e0e0e0;
+            display: flex; flex-direction: column; overflow: hidden;
+            transition: width 0.3s ease, min-width 0.3s ease;
+        }
+        .preview-panel.open { width: 50%; min-width: 320px; }
+        .preview-tabs {
+            display: flex; background: #f5f5f5; border-bottom: 1px solid #e0e0e0;
+            overflow-x: auto; min-height: 32px; align-items: center; flex-shrink: 0;
+        }
+        .preview-tab {
+            padding: 0.35rem 0.6rem; font-size: 0.75rem; white-space: nowrap;
+            cursor: pointer; border-right: 1px solid #e0e0e0;
+            display: flex; align-items: center; gap: 0.3rem;
+            color: #666; background: #fafafa; max-width: 160px; overflow: hidden;
+        }
+        .preview-tab.active { background: white; color: #333; font-weight: 600; border-bottom: 2px solid #667eea; }
+        .preview-tab.live .tab-name { color: #e65100; }
+        .preview-tab.live .tab-name::before {
+            content: ''; display: inline-block; width: 6px; height: 6px;
+            border-radius: 50%; background: #ff9800; margin-right: 4px;
+            animation: livePulse 1s infinite;
+        }
+        @keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .preview-tab .tab-name { overflow: hidden; text-overflow: ellipsis; }
+        .preview-tab .tab-close {
+            font-size: 0.85rem; color: #999; cursor: pointer; padding: 0 0.15rem;
+            border-radius: 3px; flex-shrink: 0; line-height: 1;
+        }
+        .preview-tab .tab-close:hover { color: #e53935; background: #eee; }
+        .preview-panel-close {
+            margin-left: auto; padding: 0.3rem 0.5rem; background: none;
+            border: none; cursor: pointer; font-size: 1rem; color: #666; flex-shrink: 0;
+        }
+        .preview-panel-close:hover { color: #333; background: #eee; }
+        .preview-iframe { flex: 1; border: none; width: 100%; background: white; }
+        .preview-empty {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            color: #ccc; font-size: 0.9rem;
+        }
+        /* HTML file link in chat */
+        .html-file-link { color: #667eea; cursor: pointer; text-decoration: underline; }
+        .html-file-link:hover { color: #5568d3; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>learnClaw</h1>
+        <div class="spacer"></div>
+        <button class="settings-btn" id="settings-btn" title="模型配置">&#9881;</button>
+        <div class="user-controls">
+            <select class="session-select" id="session-select">
+                <option value="default">默认会话</option>
+            </select>
+            <button class="header-btn" id="new-session-btn">+ 会话</button>
+        </div>
+        <div class="user-controls" style="margin-left:0.5rem;border-left:1px solid rgba(255,255,255,0.25);padding-left:0.75rem;">
+            <select class="user-select" id="user-select">
+                <option value="default">default</option>
+            </select>
+            <button class="header-btn" id="add-user-btn">+ 用户</button>
+            <button class="header-btn danger" id="del-user-btn">删除</button>
+        </div>
+    </div>
+
+    <!-- Add User Modal -->
+    <div class="modal-overlay" id="add-user-modal">
+        <div class="modal">
+            <h3>添加新用户</h3>
+            <input type="text" id="new-username" placeholder="输入用户名" maxlength="32" />
+            <div class="hint">仅限小写字母、数字、下划线，1-32 个字符</div>
+            <div class="error" id="add-user-error"></div>
+            <div class="btn-row">
+                <button class="btn-cancel" id="modal-cancel">取消</button>
+                <button class="btn-confirm" id="modal-confirm">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settings-modal">
+        <div class="modal" style="width: 420px;">
+            <h3>模型配置</h3>
+            <input type="text" id="cfg-base-url" placeholder="API Base URL" />
+            <div class="hint" style="margin-top:-0.5rem">Anthropic 兼容 API 地址</div>
+            <input type="password" id="cfg-api-key" placeholder="API Key" />
+            <div class="hint" style="margin-top:-0.5rem">留空则保持当前 Key 不变</div>
+            <input type="text" id="cfg-model" placeholder="模型名称" />
+            <div class="hint" style="margin-top:-0.5rem">如 MiniMax-M2.7、claude-sonnet-4-6 等</div>
+            <div class="error" id="settings-error"></div>
+            <div id="settings-status" style="font-size:0.75rem; color:#4caf50; margin-bottom:0.5rem; display:none;"></div>
+            <div class="btn-row">
+                <button class="btn-cancel" id="settings-cancel">取消</button>
+                <button class="btn-confirm" id="settings-save">保存并生效</button>
+            </div>
+        </div>
+    </div>
+    <div class="container">
+        <div class="sidebar">
+            <!-- Skills -->
+            <div class="sidebar-section" style="flex:1; display:flex; flex-direction:column;">
+                <div style="display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0.75rem 0;">
+                    <h3 style="padding:0; margin:0;">技能</h3>
+                </div>
+                <!-- Skill list view -->
+                <div id="skill-list-view">
+                    <div class="skill-search">
+                        <input type="text" id="skill-search-input" placeholder="搜索技能..." />
+                    </div>
+                    <div class="skill-list" id="skills-list">加载中...</div>
+                </div>
+                <!-- Skill detail view -->
+                <div class="skill-view" id="skill-detail-view">
+                    <div class="skill-view-header">
+                        <button class="skill-back" id="skill-back-btn" title="返回列表">&#8592;</button>
+                        <span class="skill-view-title" id="skill-detail-title"></span>
+                    </div>
+                    <div class="skill-view-body" id="skill-detail-body"></div>
+                </div>
+            </div>
+            <!-- Memory files -->
+            <div class="sidebar-section" style="flex:1; display:flex; flex-direction:column;">
+                <div class="tabs">
+                    <button class="tab active" data-tab="memory">MEMORY</button>
+                    <button class="tab" data-tab="user">USER</button>
+                    <button class="tab" data-tab="soul">SOUL</button>
+                </div>
+                <div class="tab-content active" id="tab-memory">
+                    <div class="md-content" id="memory-display">加载中...</div>
+                </div>
+                <div class="tab-content" id="tab-user">
+                    <div class="md-content" id="user-display">加载中...</div>
+                </div>
+                <div class="tab-content" id="tab-soul">
+                    <div class="md-content" id="soul-display">加载中...</div>
+                </div>
+            </div>
+        </div>
+        <div class="main-area">
+            <div class="chat-area" id="chat-area">
+            </div>
+            <div class="loading-bar" id="loading-bar"></div>
+            <div class="input-area">
+                <input type="text" id="user-input" placeholder="输入你的学习需求或问题..." />
+                <span class="input-status" id="input-status">
+                    <span class="dot-anim" style="animation-delay:0s">●</span>
+                    <span class="dot-anim" style="animation-delay:0.2s">●</span>
+                    <span class="dot-anim" style="animation-delay:0.4s">●</span>
+                </span>
+                <button id="send-btn">发送</button>
+            </div>
+        </div>
+        <div class="preview-panel" id="preview-panel">
+            <div class="preview-tabs" id="preview-tabs">
+                <button class="preview-panel-close" id="preview-panel-close" title="关闭预览">&#10005;</button>
+            </div>
+            <iframe class="preview-iframe" id="preview-iframe" sandbox="allow-scripts allow-same-origin"></iframe>
+        </div>
+    </div>
+
+    <script>
+        const chatArea = document.getElementById('chat-area');
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const loadingBar = document.getElementById('loading-bar');
+        const inputStatus = document.getElementById('input-status');
+        const userSelect = document.getElementById('user-select');
+        const sessionSelect = document.getElementById('session-select');
+        let ws = null;
+        let currentStreamDiv = null;
+        let currentStreamText = '';
+        let isProcessing = false;
+        let currentUser = localStorage.getItem('learnClaw_user') || 'default';
+        let currentSession = localStorage.getItem('learnClaw_session') || 'default';
+        const activeSkills = new Set();
+
+        // Live HTML preview state
+        let livePreview = {
+            toolCallId: null,
+            htmlBuffer: '',
+            path: null,
+            active: false,
+            timer: null,
+        };
+        let currentSearchResults = [];
+
+        function setProcessing(state) {
+            isProcessing = state;
+            sendBtn.disabled = state;
+            userInput.disabled = state;
+            if (state) {
+                loadingBar.classList.add('active');
+                inputStatus.classList.add('active');
+            } else {
+                loadingBar.classList.remove('active');
+                inputStatus.classList.remove('active');
+            }
+        }
+
+        // -- Tabs --
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // -- WebSocket --
+        function connectWebSocket() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${proto}//${location.host}/ws/chat`);
+            ws.onopen = () => {
+                addSystemMessage('已连接到服务器');
+                // Set initial user + session
+                ws.send(JSON.stringify({ type: 'set_user', username: currentUser }));
+            };
+            ws.onmessage = (e) => handleEvent(JSON.parse(e.data));
+            ws.onclose = () => { addSystemMessage('连接断开，重连中...'); setTimeout(connectWebSocket, 3000); };
+            ws.onerror = () => addSystemMessage('连接错误');
+        }
+
+        function handleEvent(data) {
+            switch (data.type) {
+                case 'stream':
+                    if (!currentStreamDiv) startStreamBubble();
+                    currentStreamText += data.content;
+                    currentStreamDiv.innerHTML = renderMarkdown(currentStreamText);
+                    chatArea.scrollTop = chatArea.scrollHeight;
+                    break;
+                case 'response_done':
+                    if (data.search_results && data.search_results.length > 0) {
+                        currentSearchResults = data.search_results;
+                    }
+                    if (currentStreamDiv) {
+                        const rendered = renderWithCitations(currentStreamText, currentSearchResults);
+                        currentStreamDiv.innerHTML = rendered;
+                        linkifyHtmlPaths(currentStreamDiv);
+                        currentStreamDiv = null;
+                        currentStreamText = '';
+                    }
+                    setProcessing(false);
+                    // clear active skills after response
+                    setTimeout(() => { activeSkills.clear(); renderSkills(); }, 2000);
+                    loadFiles(); // refresh memory files
+                    break;
+                case 'tool_call':
+                    // detect skill activation ONLY when read_file reads a SKILL.md
+                    if (data.tool === 'read_file' && data.args && data.args.path) {
+                        const p = data.args.path;
+                        const skillMatch = p.match(/skills[\/\\]([^\/\\]+)[\/\\]SKILL\.MD/i);
+                        if (skillMatch) {
+                            const skillName = skillMatch[1];
+                            if (!activeSkills.has(skillName)) {
+                                activeSkills.add(skillName);
+                                renderSkills();
+                                addSkillEvent(skillName);
+                            }
+                        }
+                    }
+                    addToolEvent(data.tool, data.args);
+                    break;
+                case 'skill_active':
+                    // backend confirmed skill file was read — update sidebar
+                    if (data.skill && !activeSkills.has(data.skill)) {
+                        activeSkills.add(data.skill);
+                        renderSkills();
+                    }
+                    break;
+                case 'tool_result':
+                    break;
+                case 'user_changed':
+                    currentUser = data.username || 'default';
+                    localStorage.setItem('learnClaw_user', currentUser);
+                    if (data.sessions) renderSessions(data.sessions);
+                    currentSession = 'default';
+                    localStorage.setItem('learnClaw_session', currentSession);
+                    clearChat();
+                    loadFiles();
+                    loadHistory();
+                    break;
+                case 'session_changed':
+                    currentSession = data.session_id || 'default';
+                    localStorage.setItem('learnClaw_session', currentSession);
+                    clearChat();
+                    loadHistory();
+                    break;
+                case 'session_created':
+                    currentSession = data.session_id || 'default';
+                    localStorage.setItem('learnClaw_session', currentSession);
+                    if (data.sessions) renderSessions(data.sessions);
+                    clearChat();
+                    break;
+                case 'status':
+                    break;
+                case 'file_preview':
+                    openPreview(data.url, data.path);
+                    break;
+                case 'html_preview_start':
+                    handleHtmlPreviewStart(data.path, data.tool_call_id);
+                    break;
+                case 'html_preview_delta':
+                    handleHtmlPreviewDelta(data.html_chunk, data.tool_call_id, data.total_len);
+                    break;
+                case 'html_preview_done':
+                    handleHtmlPreviewDone(data.path, data.html_full, data.tool_call_id);
+                    break;
+                case 'search_results':
+                    currentSearchResults = data.results || [];
+                    break;
+                case 'error':
+                    addSystemMessage(data.content);
+                    setProcessing(false);
+                    break;
+            }
+        }
+
+        // -- Rendering --
+        function renderMarkdown(text) {
+            if (typeof marked !== 'undefined') {
+                marked.setOptions({ breaks: true, gfm: true });
+                return marked.parse(text);
+            }
+            // fallback: escape and convert newlines
+            return text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+        }
+
+        function addMessage(role, content, searchResults) {
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            const avatar = document.createElement('div');
+            avatar.className = 'message-avatar';
+            avatar.textContent = role === 'user' ? 'U' : 'A';
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            if (role === 'assistant') {
+                if (searchResults && searchResults.length > 0) {
+                    contentDiv.innerHTML = renderWithCitations(content, searchResults);
+                } else {
+                    contentDiv.innerHTML = renderMarkdown(content);
+                }
+            } else {
+                contentDiv.innerHTML = escapeHtml(content);
+            }
+            div.appendChild(avatar);
+            div.appendChild(contentDiv);
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            if (role === 'assistant') linkifyHtmlPaths(contentDiv);
+            return contentDiv;
+        }
+
+        function startStreamBubble() {
+            const div = document.createElement('div');
+            div.className = 'message assistant';
+            const avatar = document.createElement('div');
+            avatar.className = 'message-avatar';
+            avatar.textContent = 'A';
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.innerHTML = '<span class="typing">思考中</span>';
+            div.appendChild(avatar);
+            div.appendChild(contentDiv);
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            currentStreamDiv = contentDiv;
+            currentStreamText = '';
+        }
+
+        function addToolEvent(tool, args) {
+            const div = document.createElement('div');
+            div.className = 'tool-event';
+            const name = document.createElement('span');
+            name.className = 'tool-name';
+            name.textContent = tool;
+            const detail = document.createElement('span');
+            const argsStr = typeof args === 'object' ? JSON.stringify(args, null, 2) : String(args);
+            detail.textContent = ' ' + (argsStr.length > 120 ? argsStr.slice(0, 120) + '...' : argsStr);
+            div.appendChild(name);
+            div.appendChild(detail);
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addSkillEvent(skillName) {
+            const desc = allSkills.find(s => s.name === skillName);
+            const div = document.createElement('div');
+            div.className = 'skill-event';
+            const icon = document.createElement('span');
+            icon.textContent = '\u2728 ';
+            const name = document.createElement('span');
+            name.className = 'skill-name';
+            name.textContent = skillName;
+            const detail = document.createElement('span');
+            detail.textContent = desc ? ' — ' + (desc.description || '').split('。')[0] : ' 技能已激活';
+            div.appendChild(icon);
+            div.appendChild(name);
+            div.appendChild(detail);
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addSystemMessage(content) {
+            const div = document.createElement('div');
+            div.className = 'message system';
+            const c = document.createElement('div');
+            c.className = 'message-content';
+            c.textContent = content;
+            div.appendChild(c);
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            return d.innerHTML;
+        }
+
+        function clearChat() {
+            chatArea.innerHTML = '';
+            addSystemMessage(currentUser + ' / ' + (currentSession === 'default' ? '默认会话' : currentSession));
+        }
+
+        // -- Session management --
+        function renderSessions(sessions) {
+            sessionSelect.innerHTML = '';
+            // Always add default option
+            const defOpt = document.createElement('option');
+            defOpt.value = 'default';
+            defOpt.textContent = '默认会话';
+            if (currentSession === 'default') defOpt.selected = true;
+            sessionSelect.appendChild(defOpt);
+            // Add other sessions
+            (sessions || []).forEach(s => {
+                if (s.session_id === 'default') return;
+                const opt = document.createElement('option');
+                opt.value = s.session_id;
+                const date = s.updated_at ? s.updated_at.slice(5, 16).replace('T', ' ') : s.session_id;
+                opt.textContent = date + ' (' + (s.message_count || 0) + '条)';
+                if (s.session_id === currentSession) opt.selected = true;
+                sessionSelect.appendChild(opt);
+            });
+        }
+
+        async function loadSessions() {
+            try {
+                const res = await fetch('/api/sessions/' + encodeURIComponent(currentUser));
+                const data = await res.json();
+                renderSessions(data.sessions || []);
+            } catch (e) {}
+        }
+
+        async function loadHistory() {
+            try {
+                const res = await fetch('/api/sessions/' + encodeURIComponent(currentUser) + '/' + encodeURIComponent(currentSession) + '/messages');
+                const data = await res.json();
+                const messages = data.messages || [];
+                messages.forEach(m => {
+                    if (m.role === 'user' || m.role === 'assistant') {
+                        addMessage(m.role, m.content, m.search_results);
+                    }
+                    // Keep currentSearchResults in sync so citation panel works after refresh
+                    if (m.role === 'assistant' && m.search_results && m.search_results.length > 0) {
+                        currentSearchResults = m.search_results;
+                    }
+                    // Replay agent events (tool calls + skill activations) stored on user messages
+                    if (m.role === 'user' && m.agent_events) {
+                        m.agent_events.forEach(ev => {
+                            if (ev.type === 'tool') {
+                                addToolEvent(ev.name, ev.args || {});
+                            } else if (ev.type === 'skill') {
+                                if (!activeSkills.has(ev.name)) {
+                                    activeSkills.add(ev.name);
+                                    renderSkills();
+                                }
+                                addSkillEvent(ev.name);
+                            }
+                        });
+                    }
+                });
+            } catch (e) {}
+        }
+
+        sessionSelect.addEventListener('change', () => {
+            const newSession = sessionSelect.value;
+            if (newSession === currentSession) return;
+            currentSession = newSession;
+            localStorage.setItem('learnClaw_session', currentSession);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'set_session', session_id: currentSession }));
+            }
+            clearChat();
+            loadHistory();
+        });
+
+        document.getElementById('new-session-btn').addEventListener('click', () => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'new_session' }));
+            }
+        });
+
+        // -- User management --
+        async function loadUsers() {
+            try {
+                const res = await fetch('/api/users');
+                const data = await res.json();
+                const users = data.users || [];
+                userSelect.innerHTML = '';
+                users.forEach(u => {
+                    const opt = document.createElement('option');
+                    opt.value = u.username;
+                    opt.textContent = u.username;
+                    if (u.username === currentUser) opt.selected = true;
+                    userSelect.appendChild(opt);
+                });
+                // If current user not in list, select first
+                if (!users.find(u => u.username === currentUser) && users.length > 0) {
+                    currentUser = users[0].username;
+                    userSelect.value = currentUser;
+                }
+            } catch (e) {}
+        }
+
+        userSelect.addEventListener('change', () => {
+            const new_user = userSelect.value;
+            if (new_user === currentUser) return;
+            currentUser = new_user;
+            currentSession = 'default';
+            localStorage.setItem('learnClaw_user', currentUser);
+            localStorage.setItem('learnClaw_session', currentSession);
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'set_user', username: currentUser }));
+            }
+            clearChat();
+            loadFiles();
+            loadSessions();
+            loadHistory();
+        });
+
+        // Add user modal
+        const addModal = document.getElementById('add-user-modal');
+        const addInput = document.getElementById('new-username');
+        const addError = document.getElementById('add-user-error');
+
+        document.getElementById('add-user-btn').addEventListener('click', () => {
+            addInput.value = '';
+            addError.style.display = 'none';
+            addModal.classList.add('active');
+            addInput.focus();
+        });
+
+        document.getElementById('modal-cancel').addEventListener('click', () => {
+            addModal.classList.remove('active');
+        });
+
+        addModal.addEventListener('click', (e) => {
+            if (e.target === addModal) addModal.classList.remove('active');
+        });
+
+        document.getElementById('modal-confirm').addEventListener('click', async () => {
+            const name = addInput.value.trim().toLowerCase();
+            if (!name) { addError.textContent = '用户名不能为空'; addError.style.display = 'block'; return; }
+            try {
+                const res = await fetch('/api/users', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: name }),
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    addModal.classList.remove('active');
+                    await loadUsers();
+                    // Switch to new user
+                    currentUser = name;
+                    userSelect.value = name;
+                    localStorage.setItem('learnClaw_user', currentUser);
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'set_user', username: currentUser }));
+                    }
+                    clearChat();
+                    loadFiles();
+                } else {
+                    addError.textContent = data.error || '创建失败';
+                    addError.style.display = 'block';
+                }
+            } catch (e) {
+                addError.textContent = '网络错误';
+                addError.style.display = 'block';
+            }
+        });
+
+        addInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('modal-confirm').click();
+        });
+
+        // Delete user
+        document.getElementById('del-user-btn').addEventListener('click', async () => {
+            const name = currentUser;
+            if (!confirm(`确定删除用户 "${name}" 吗？该用户的所有学习数据将被永久删除。`)) return;
+            try {
+                const res = await fetch(`/api/users/${name}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data.ok) {
+                    await loadUsers();
+                    // Switch to first available user
+                    currentUser = userSelect.value || 'default';
+                    localStorage.setItem('learnClaw_user', currentUser);
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'set_user', username: currentUser }));
+                    }
+                    clearChat();
+                    loadFiles();
+                } else {
+                    alert(data.error || '删除失败');
+                }
+            } catch (e) {
+                alert('网络错误');
+            }
+        });
+
+        // -- Send --
+        function sendMessage() {
+            const msg = userInput.value.trim();
+            if (!msg || isProcessing || !ws || ws.readyState !== WebSocket.OPEN) return;
+            addMessage('user', msg);
+            ws.send(JSON.stringify({ type: 'message', content: msg }));
+            userInput.value = '';
+            setProcessing(true);
+            currentStreamDiv = null;
+            currentStreamText = '';
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !isProcessing) sendMessage(); });
+
+        // -- Load sidebar data --
+        let allSkills = [];
+
+        async function loadSkills() {
+            try {
+                const res = await fetch('/api/skills');
+                const data = await res.json();
+                allSkills = data.skills || [];
+                renderSkills();
+            } catch (e) {
+                document.getElementById('skills-list').innerHTML = '加载失败';
+            }
+        }
+
+        const skillContentCache = {};
+
+        function renderSkills() {
+            const el = document.getElementById('skills-list');
+            const query = (document.getElementById('skill-search-input').value || '').trim().toLowerCase();
+            const filtered = query
+                ? allSkills.filter(s => s.name.toLowerCase().includes(query) || (s.description || '').toLowerCase().includes(query))
+                : allSkills;
+            if (filtered.length === 0) {
+                el.innerHTML = query ? `<div class="skill-empty">没有匹配的技能</div>` : `<div class="skill-empty">暂无技能</div>`;
+                return;
+            }
+            el.innerHTML = filtered.map(s => {
+                const isActive = activeSkills.has(s.name);
+                const desc = s.description ? s.description.split('。')[0].slice(0, 50) : '';
+                return `<div class="skill-item ${isActive ? 'active' : ''}" data-skill="${s.name}">
+                    <span class="dot"></span>
+                    <div class="skill-item-text">
+                        <div class="skill-item-name">${s.name}</div>
+                        <div class="skill-item-desc">${desc}</div>
+                    </div>
+                    <span class="skill-item-arrow">&#9654;</span>
+                </div>`;
+            }).join('');
+            el.querySelectorAll('.skill-item').forEach(item => {
+                item.addEventListener('click', () => showSkillDetail(item.dataset.skill));
+            });
+        }
+
+        async function showSkillDetail(name) {
+            const listView = document.getElementById('skill-list-view');
+            const detailView = document.getElementById('skill-detail-view');
+            const titleEl = document.getElementById('skill-detail-title');
+            const bodyEl = document.getElementById('skill-detail-body');
+
+            titleEl.textContent = name;
+            bodyEl.innerHTML = '<div class="skill-view-loading">加载中...</div>';
+            listView.style.display = 'none';
+            detailView.classList.add('show');
+
+            if (!skillContentCache[name]) {
+                try {
+                    const res = await fetch(`/api/skills/${encodeURIComponent(name)}`);
+                    const data = await res.json();
+                    skillContentCache[name] = data.content || '无内容';
+                } catch (e) {
+                    skillContentCache[name] = '加载失败，请重试';
+                }
+            }
+            bodyEl.innerHTML = renderMarkdown(skillContentCache[name]);
+        }
+
+        function showSkillList() {
+            document.getElementById('skill-list-view').style.display = '';
+            document.getElementById('skill-detail-view').classList.remove('show');
+        }
+
+        document.getElementById('skill-back-btn').addEventListener('click', showSkillList);
+
+        document.getElementById('skill-search-input').addEventListener('input', () => {
+            renderSkills();
+        });
+
+        async function loadFiles() {
+            try {
+                const res = await fetch('/api/memory?username=' + encodeURIComponent(currentUser));
+                const data = await res.json();
+                renderMdFile('memory-display', data.memory || '（空）');
+                renderMdFile('user-display', data.user || '（空）');
+                renderMdFile('soul-display', data.soul || '（空）');
+            } catch (e) {}
+        }
+
+        function renderMdFile(elId, content) {
+            const el = document.getElementById(elId);
+            el.innerHTML = renderMarkdown(content);
+        }
+
+        // -- Settings modal --
+        const settingsModal = document.getElementById('settings-modal');
+        const settingsError = document.getElementById('settings-error');
+        const settingsStatus = document.getElementById('settings-status');
+
+        document.getElementById('settings-btn').addEventListener('click', async () => {
+            // Load current config
+            try {
+                const res = await fetch('/api/config');
+                const cfg = await res.json();
+                document.getElementById('cfg-base-url').value = cfg.base_url || '';
+                document.getElementById('cfg-model').value = cfg.model || '';
+                document.getElementById('cfg-api-key').value = '';
+                document.getElementById('cfg-api-key').placeholder = cfg.api_key_set ? `当前: ${cfg.api_key_hint}` : '未设置';
+            } catch (e) {}
+            settingsError.style.display = 'none';
+            settingsStatus.style.display = 'none';
+            settingsModal.classList.add('active');
+        });
+
+        document.getElementById('settings-cancel').addEventListener('click', () => {
+            settingsModal.classList.remove('active');
+        });
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) settingsModal.classList.remove('active');
+        });
+
+        document.getElementById('settings-save').addEventListener('click', async () => {
+            const baseUrl = document.getElementById('cfg-base-url').value.trim();
+            const apiKey = document.getElementById('cfg-api-key').value.trim();
+            const model = document.getElementById('cfg-model').value.trim();
+            if (!baseUrl && !apiKey && !model) {
+                settingsError.textContent = '请至少填写一项配置';
+                settingsError.style.display = 'block';
+                return;
+            }
+            try {
+                const res = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ base_url: baseUrl || null, api_key: apiKey || null, model: model || null }),
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    settingsStatus.textContent = '配置已更新，下次对话生效';
+                    settingsStatus.style.display = 'block';
+                    settingsError.style.display = 'none';
+                    setTimeout(() => settingsModal.classList.remove('active'), 1200);
+                } else {
+                    settingsError.textContent = data.error || '更新失败';
+                    settingsError.style.display = 'block';
+                }
+            } catch (e) {
+                settingsError.textContent = '网络错误';
+                settingsError.style.display = 'block';
+            }
+        });
+
+        // -- Preview Panel --
+        const previewPanel = document.getElementById('preview-panel');
+        const previewTabs = document.getElementById('preview-tabs');
+        const previewIframe = document.getElementById('preview-iframe');
+        const previewPanelClose = document.getElementById('preview-panel-close');
+        let previewFiles = [];
+        let activePreviewIndex = -1;
+
+        function openPreview(url, path) {
+            const name = path.split('/').pop();
+            const existingIdx = previewFiles.findIndex(f => f.url === url);
+            if (existingIdx >= 0) {
+                switchPreviewTab(existingIdx);
+                return;
+            }
+            previewFiles.push({ url, path, name });
+            previewPanel.classList.add('open');
+            renderPreviewTabs();
+            switchPreviewTab(previewFiles.length - 1);
+        }
+
+        function switchPreviewTab(index) {
+            if (index < 0 || index >= previewFiles.length) return;
+            activePreviewIndex = index;
+            const file = previewFiles[index];
+            if (file.isLive) {
+                previewIframe.src = '';
+                previewIframe.srcdoc = livePreview.htmlBuffer || '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#999;font-family:sans-serif;">Generating...</div>';
+            } else {
+                previewIframe.src = file.url;
+                previewIframe.removeAttribute('srcdoc');
+            }
+            renderPreviewTabs();
+        }
+
+        function closePreviewTab(index) {
+            previewFiles.splice(index, 1);
+            if (previewFiles.length === 0) {
+                previewPanel.classList.remove('open');
+                previewIframe.src = '';
+                activePreviewIndex = -1;
+            } else if (activePreviewIndex >= previewFiles.length) {
+                switchPreviewTab(previewFiles.length - 1);
+                return;
+            } else if (activePreviewIndex === index) {
+                const newIdx = Math.min(index, previewFiles.length - 1);
+                switchPreviewTab(newIdx);
+                return;
+            } else if (activePreviewIndex > index) {
+                activePreviewIndex--;
+            }
+            renderPreviewTabs();
+        }
+
+        function renderPreviewTabs() {
+            const closeBtn = document.getElementById('preview-panel-close');
+            previewTabs.innerHTML = '';
+            previewFiles.forEach((f, i) => {
+                const tab = document.createElement('div');
+                tab.className = 'preview-tab' + (i === activePreviewIndex ? ' active' : '') + (f.isLive ? ' live' : '');
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'tab-name';
+                nameSpan.textContent = f.name;
+                nameSpan.title = f.path;
+                const closeSpan = document.createElement('span');
+                closeSpan.className = 'tab-close';
+                closeSpan.textContent = '\u00d7';
+                closeSpan.addEventListener('click', (e) => { e.stopPropagation(); closePreviewTab(i); });
+                tab.appendChild(nameSpan);
+                tab.appendChild(closeSpan);
+                tab.addEventListener('click', () => switchPreviewTab(i));
+                previewTabs.appendChild(tab);
+            });
+            previewTabs.appendChild(closeBtn);
+        }
+
+        previewPanelClose.addEventListener('click', () => {
+            previewFiles = [];
+            activePreviewIndex = -1;
+            previewPanel.classList.remove('open');
+            previewIframe.src = '';
+            renderPreviewTabs();
+        });
+
+        // -- Web Search Citation Rendering --
+
+        function escapeHtml(text) {
+            const d = document.createElement('div');
+            d.textContent = text;
+            return d.innerHTML;
+        }
+
+        /**
+         * Render markdown with citation support.
+         * Pre-processes [N] into placeholders before marked.js,
+         * then replaces placeholders with clickable badges after rendering.
+         */
+        function renderWithCitations(markdownText, searchResults) {
+            if (!searchResults || searchResults.length === 0 || !markdownText) {
+                return renderMarkdown(markdownText);
+            }
+
+            const validIndices = new Set(searchResults.map(r => r.index));
+            let processed = markdownText;
+
+            // Split into code / non-code segments to avoid replacing inside code blocks
+            const segments = [];
+            const codeBlockRe = /(```[\s\S]*?```|`[^`]+`)/g;
+            let lastEnd = 0;
+            let m;
+            while ((m = codeBlockRe.exec(processed)) !== null) {
+                if (m.index > lastEnd) {
+                    segments.push({ text: processed.slice(lastEnd, m.index), isCode: false });
+                }
+                segments.push({ text: m[0], isCode: true });
+                lastEnd = m.index + m[0].length;
+            }
+            if (lastEnd < processed.length) {
+                segments.push({ text: processed.slice(lastEnd), isCode: false });
+            }
+            if (segments.length === 0) {
+                segments.push({ text: processed, isCode: false });
+            }
+
+            // Replace [N] with placeholder only in non-code segments
+            const rebuilt = segments.map(seg => {
+                if (seg.isCode) return seg.text;
+                return seg.text.replace(/\[(\d+)\]/g, (match, numStr) => {
+                    const num = parseInt(numStr);
+                    if (validIndices.has(num)) {
+                        return `%%CITE_${num}%%`;
+                    }
+                    return match;
+                });
+            }).join('');
+
+            // Render markdown
+            let html = renderMarkdown(rebuilt);
+
+            // Replace placeholders with clickable badges
+            html = html.replace(/%%CITE_(\d+)%%/g, (match, numStr) => {
+                const num = parseInt(numStr);
+                return `<a class="citation-badge" data-citation="${num}" href="#" onclick="event.preventDefault();event.stopPropagation();showCitationPanel(${num})">${num}</a>`;
+            });
+
+            return html;
+        }
+
+        function showCitationPanel(focusedIndex) {
+            _ensureCitationPanelInit();
+            const panel = document.getElementById('citation-panel');
+            const body = document.getElementById('citation-panel-body');
+            const searchResults = currentSearchResults;
+            if (!searchResults || searchResults.length === 0) return;
+
+            body.innerHTML = searchResults.map(r => `
+                <div class="citation-item" data-index="${r.index}">
+                    <div>
+                        <span class="citation-item-index">${r.index}</span>
+                        <span class="citation-item-title">${escapeHtml(r.title)}</span>
+                    </div>
+                    <a class="citation-item-url" href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.url)}</a>
+                    <div class="citation-item-content">${escapeHtml(r.content)}</div>
+                </div>
+            `).join('');
+
+            panel.classList.add('open');
+
+            const focused = body.querySelector(`[data-index="${focusedIndex}"]`);
+            if (focused) {
+                focused.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                focused.style.background = '#fff8e1';
+                setTimeout(() => { focused.style.background = ''; }, 2000);
+            }
+        }
+
+        // Lazy-init citation panel close handler
+        let _citationPanelInit = false;
+        function _ensureCitationPanelInit() {
+            if (_citationPanelInit) return;
+            const btn = document.getElementById('citation-panel-close');
+            if (btn) {
+                btn.addEventListener('click', () => {
+                    document.getElementById('citation-panel').classList.remove('open');
+                });
+                _citationPanelInit = true;
+            }
+        }
+
+        // -- HTML Path Linkification --
+        function linkifyHtmlPaths(container) {
+            const pathPattern = /\b([\w\-\/]+\.html)\b/g;
+
+            function isHtmlPath(text) {
+                pathPattern.lastIndex = 0;
+                const m = pathPattern.exec(text);
+                return m && (m[1].includes('/') || m[1].startsWith('animations'));
+            }
+
+            function makeLink(path) {
+                const a = document.createElement('a');
+                a.className = 'html-file-link';
+                a.textContent = path;
+                a.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const previewUrl = '/api/files/' + encodeURIComponent(currentUser) + '/' + path;
+                    openPreview(previewUrl, path);
+                });
+                return a;
+            }
+
+            // 1) Handle <code> elements that contain HTML paths (LLM wraps paths in backticks)
+            const codeEls = [];
+            container.querySelectorAll('code').forEach(el => {
+                if (isHtmlPath(el.textContent)) codeEls.push(el);
+            });
+            codeEls.forEach(el => {
+                pathPattern.lastIndex = 0;
+                const m = pathPattern.exec(el.textContent);
+                if (m) {
+                    const link = makeLink(m[1]);
+                    // Preserve surrounding text if any
+                    const parent = el.parentNode;
+                    if (el.textContent.trim() === m[1]) {
+                        // Replace entire <code> with link
+                        parent.replaceChild(link, el);
+                    } else {
+                        // Has surrounding text, just replace content
+                        el.textContent = '';
+                        el.appendChild(link);
+                    }
+                }
+            });
+
+            // 2) Handle plain text nodes (skip CODE, PRE, A)
+            const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, {
+                acceptNode: function(node) {
+                    let parent = node.parentElement;
+                    while (parent && parent !== container) {
+                        if (parent.tagName === 'CODE' || parent.tagName === 'PRE' || parent.tagName === 'A') {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        parent = parent.parentElement;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            });
+            const nodesToReplace = [];
+            let node;
+            while (node = walker.nextNode()) {
+                if (isHtmlPath(node.textContent)) {
+                    nodesToReplace.push(node);
+                }
+            }
+            nodesToReplace.forEach(node => {
+                const text = node.textContent;
+                const frag = document.createDocumentFragment();
+                let lastIndex = 0;
+                pathPattern.lastIndex = 0;
+                let match;
+                while (match = pathPattern.exec(text)) {
+                    const matchedPath = match[1];
+                    if (!matchedPath.includes('/') && !matchedPath.startsWith('animations')) continue;
+                    if (match.index > lastIndex) {
+                        frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+                    }
+                    frag.appendChild(makeLink(matchedPath));
+                    lastIndex = pathPattern.lastIndex;
+                }
+                if (lastIndex < text.length) {
+                    frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+                }
+                if (frag.childNodes.length > 0) {
+                    node.parentNode.replaceChild(frag, node);
+                }
+            });
+        }
+
+        // -- Live HTML Preview --
+        function handleHtmlPreviewStart(path, toolCallId) {
+            livePreview = {
+                toolCallId: toolCallId,
+                htmlBuffer: '',
+                path: path,
+                active: true,
+                timer: null,
+            };
+
+            const name = path.split('/').pop();
+            const previewId = 'live_' + toolCallId;
+            const existingIdx = previewFiles.findIndex(f => f.id === previewId);
+            if (existingIdx >= 0) {
+                switchPreviewTab(existingIdx);
+                return;
+            }
+
+            previewFiles.push({
+                id: previewId,
+                url: '',
+                path: path,
+                name: name,
+                isLive: true,
+            });
+            previewPanel.classList.add('open');
+            renderPreviewTabs();
+            switchPreviewTab(previewFiles.length - 1);
+
+            // Show loading spinner
+            previewIframe.src = '';
+            previewIframe.srcdoc = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#999;font-family:sans-serif;"><div style="width:32px;height:32px;border:3px solid #e0e0e0;border-top-color:#2196f3;border-radius:50%;animation:spin 0.8s linear infinite;"></div><div style="margin-top:12px;">Generating HTML...</div></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style>';
+        }
+
+        function handleHtmlPreviewDelta(chunk, toolCallId, totalLen) {
+            if (!livePreview.active || livePreview.toolCallId !== toolCallId) return;
+            livePreview.htmlBuffer += chunk;
+
+            // Throttle rendering: max ~7fps
+            if (!livePreview.timer) {
+                livePreview.timer = setTimeout(() => {
+                    previewIframe.srcdoc = livePreview.htmlBuffer;
+                    livePreview.timer = null;
+                }, 140);
+            }
+        }
+
+        function handleHtmlPreviewDone(path, htmlFull, toolCallId) {
+            // Clear pending render timer
+            if (livePreview.timer) {
+                clearTimeout(livePreview.timer);
+                livePreview.timer = null;
+            }
+
+            // Final render with complete HTML
+            const html = htmlFull || livePreview.htmlBuffer;
+            if (!html) return;
+
+            const fileUrl = '/api/files/' + encodeURIComponent(currentUser) + '/' + path;
+            const previewId = 'live_' + toolCallId;
+            let idx = previewFiles.findIndex(f => f.id === previewId);
+
+            if (idx >= 0) {
+                // Path A: had live preview tab, update it
+                previewFiles[idx] = {
+                    id: previewId,
+                    url: fileUrl,
+                    path: path,
+                    name: path.split('/').pop(),
+                    isLive: false,
+                };
+            } else {
+                // Path B fallback: no prior start, create tab now
+                idx = previewFiles.findIndex(f => f.path === path);
+                if (idx >= 0) {
+                    // Update existing entry
+                    previewFiles[idx].url = fileUrl;
+                    previewFiles[idx].isLive = false;
+                } else {
+                    // Create new entry
+                    previewFiles.push({
+                        id: previewId,
+                        url: fileUrl,
+                        path: path,
+                        name: path.split('/').pop(),
+                        isLive: false,
+                    });
+                    idx = previewFiles.length - 1;
+                }
+                previewPanel.classList.add('open');
+            }
+
+            // Render HTML via srcdoc first (instant)
+            previewIframe.src = '';
+            previewIframe.srcdoc = html;
+            switchPreviewTab(idx);
+            renderPreviewTabs();
+
+            // Delayed switch to URL-based loading (for refresh support)
+            setTimeout(() => {
+                if (activePreviewIndex === idx) {
+                    previewIframe.src = fileUrl;
+                    previewIframe.removeAttribute('srcdoc');
+                }
+            }, 500);
+
+            livePreview.active = false;
+        }
+
+        // -- Init --
+        loadUsers().then(() => {
+            connectWebSocket();
+            loadSkills();
+            loadFiles();
+            loadSessions();
+            loadHistory();
+        });
+        setInterval(loadFiles, 8000);
+    </script>
+
+    <!-- Citation panel -->
+    <div class="citation-panel" id="citation-panel">
+        <div class="citation-panel-header">
+            <span>引用来源</span>
+            <button class="citation-panel-close" id="citation-panel-close">&times;</button>
+        </div>
+        <div class="citation-panel-body" id="citation-panel-body"></div>
+    </div>
+</body>
+</html>
